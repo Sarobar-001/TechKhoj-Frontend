@@ -22,9 +22,8 @@ export default function AuthLayout({ description, footnote, children }: AuthLayo
           <p className="mt-3 max-w-md text-sm leading-6 text-slate-600">{description}</p>
         </div>
 
-        {/* Put your illustration at public/auth-illustration.png */}
         <Image
-          src="/auth-illustration.png"
+          src="/auth/Layout_Laptop.png"
           alt="Laptop showing IT hardware price comparison"
           width={620}
           height={466}
