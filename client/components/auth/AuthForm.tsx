@@ -254,7 +254,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
 
             <Field
               key="password"
-              wide={!isShop}
+              wide
               label="Password"
               name="password"
               type="password"
@@ -265,7 +265,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
 
             <Field
               key="confirm"
-              wide={!isShop}
+              wide
               label="Confirm Password"
               name="confirmPassword"
               type="password"
