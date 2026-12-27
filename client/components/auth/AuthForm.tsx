@@ -14,6 +14,19 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
   wide?: boolean;
 };
 
+type LoginResponse = {
+  success: boolean;
+  message: string;
+  token: string;
+  user: {
+    id: number;
+    full_name: string;
+    email: string;
+    phone: string;
+    role: "customer" | "shop_owner" | "admin";
+  };
+};
+
 function Field({ label, name, type = "text", wide, ...props }: FieldProps) {
   const [show, setShow] = useState(false);
   const isPassword = type === "password";
@@ -67,33 +80,134 @@ const footnotes = {
   shop: "Shop registrations are verified by TechKhoj Admin before going live.",
 };
 
-const roles: { id: Role; name: string}[] = [
-  { id: "customer", name: "Customer"},
-  { id: "shop", name: "Shop Owner"},
+const roles: { id: Role; name: string }[] = [
+  { id: "customer", name: "Customer" },
+  { id: "shop", name: "Shop Owner" },
 ];
 
 export default function AuthForm({ mode }: { mode: Mode }) {
   const [role, setRole] = useState<Role>("customer");
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isLogin = mode === "login";
   const isShop = role === "shop";
   const view = isLogin ? "login" : role;
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
-    const data = Object.fromEntries(new FormData(e.currentTarget));
+    const formData = new FormData(e.currentTarget);
 
-    if (!isLogin && data.password !== data.confirmPassword) {
-      setError("Passwords do not match. Please re-enter them.");
+    const email = String(formData.get("email") ?? "");
+    const password = String(formData.get("password") ?? "");
+
+    // Registration password validation
+    if (!isLogin) {
+      const confirmPassword = String(
+        formData.get("confirmPassword") ?? ""
+      );
+
+      if (password !== confirmPassword) {
+        setError("Passwords do not match. Please re-enter them.");
+        setSuccess("");
+        return;
+      }
+
+      // Registration API will be connected separately
+      setError("");
+      setSuccess("");
+
+      console.log("Registration data:", {
+        mode,
+        role,
+        ...Object.fromEntries(formData),
+      });
+
       return;
     }
 
+    // Clear previous messages
     setError("");
+    setSuccess("");
 
-    // TODO: Send this to your API
-    console.log({ mode, role, ...data });
+    // Clear any previously stored session before attempting a new login
+    localStorage.removeItem("techkhoj_token");
+    localStorage.removeItem("techkhoj_user");
+
+    try {
+      setIsSubmitting(true);
+
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+
+      if (!apiUrl) {
+        throw new Error("API URL is not configured.");
+      }
+
+      // Send login request to backend
+      const response = await fetch(
+        `${apiUrl.replace(/\/$/, "")}/api/auth/login`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            email,
+            password,
+          }),
+        }
+      );
+
+      const result: LoginResponse = await response.json();
+
+      // Check login response
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Login failed.");
+      }
+
+      // Determine expected role from selected account type
+      const expectedRole =
+        role === "shop" ? "shop_owner" : "customer";
+
+      // Verify selected role matches actual database role
+      if (result.user.role !== expectedRole) {
+        throw new Error(
+          `This account is registered as a ${
+            result.user.role === "shop_owner"
+              ? "Shop Owner"
+              : result.user.role === "customer"
+                ? "Customer"
+                : "Admin"
+          }. Please select the correct account type.`
+        );
+      }
+
+      // Save JWT token and user information
+      localStorage.setItem("techkhoj_token", result.token);
+
+      localStorage.setItem(
+        "techkhoj_user",
+        JSON.stringify(result.user)
+      );
+
+      // Show success message
+      setSuccess(`Welcome back, ${result.user.full_name}!`);
+
+      console.log("Login successful!");
+      console.log("Logged-in user:", result.user);
+      console.log("User role:", result.user.role);
+
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong. Please try again."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -133,6 +247,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
               onClick={() => {
                 setRole(r.id);
                 setError("");
+                setSuccess("");
               }}
               className={`relative cursor-pointer touch-manipulation select-none rounded-xl border p-3 text-left transition-all duration-200 ${
                 active
@@ -167,7 +282,10 @@ export default function AuthForm({ mode }: { mode: Mode }) {
       </div>
 
       {/* Form */}
-      <form onSubmit={handleSubmit} className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
+      <form
+        onSubmit={handleSubmit}
+        className="grid gap-x-4 gap-y-4 sm:grid-cols-2"
+      >
         {isLogin ? (
           <>
             <Field
@@ -193,7 +311,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                 <input
                   type="checkbox"
                   name="remember"
-                  className="h-4 w-4 cursor-pointer  accent-[#005e54]"
+                  className="h-4 w-4 cursor-pointer accent-[#005e54]"
                 />
                 Remember me
               </label>
@@ -286,12 +404,27 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           </p>
         )}
 
+        {/* Success message */}
+        {success && (
+          <p
+            role="status"
+            className="rounded-lg border border-green-100 bg-green-50 px-3 py-2 text-xs font-medium text-green-700 sm:col-span-2"
+          >
+            {success}
+          </p>
+        )}
+
         {/* Submit button */}
         <button
           type="submit"
-          className="group cursor-pointer mt-1 flex w-full items-center justify-center gap-2 rounded-xl bg-[#005e54] py-3.5 text-sm font-bold text-white shadow-md shadow-[#005e54]/15 transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#00483f] hover:shadow-lg hover:shadow-[#005e54]/20 active:translate-y-0 sm:col-span-2"
+          disabled={isSubmitting}
+          className="group cursor-pointer mt-1 flex w-full items-center justify-center gap-2 rounded-xl bg-[#005e54] py-3.5 text-sm font-bold text-white shadow-md shadow-[#005e54]/15 transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#00483f] hover:shadow-lg hover:shadow-[#005e54]/20 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2"
         >
-          {isLogin ? "Sign In" : "Create Account"}
+          {isSubmitting
+            ? "Please wait..."
+            : isLogin
+              ? "Sign In"
+              : "Create Account"}
 
           <span className="transition-transform duration-200 group-hover:translate-x-1">
             →
